@@ -155,6 +155,18 @@ for the FFN ranks; every rank registers the same size.
 - `close()` synchronizes outstanding work and frees registered storage; destroy
   graphs before closing the Buffer.
 
+### Wait times
+
+`Buffer.wait_times()` returns `(waits, nanoseconds)`: how often and for how long
+this rank waited for the other role inside the kernel, cumulative since
+construction. An Attention rank waits in `source_collect` for the FFN replies; an
+FFN rank waits in `worker_receive` for the Attention payloads. The difference of
+two reads gives the wait time of the exchanges between them. The read copies five
+words from the device and does not wait for work in flight. The time comes from
+the GPU nanosecond timer (`%globaltimer`), whose resolution depends on the
+device. Layouts without the directed exit (several NVLink domains, or
+`AFDEP_ALL_RANK_EXIT=1`) return zeros.
+
 ## Several Buffers on one group
 
 A Buffer holds one exchange at a time. To keep several in flight, as dual-batch

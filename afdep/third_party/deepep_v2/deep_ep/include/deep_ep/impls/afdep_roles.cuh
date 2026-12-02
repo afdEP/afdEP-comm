@@ -36,6 +36,18 @@ __device__ __forceinline__ int64_t* afdep_round_ptr(const layout::WorkspaceLayou
     return workspace.get_scaleout_channel_signaled_tail_ptr(0, 0) + 2 * kNumRanks + phase;
 }
 
+// Cumulative nanoseconds this rank waited for senders in one phase; the round word counts the waits.
+template <int kNumRanks>
+__device__ __forceinline__ int64_t* afdep_wait_ns_ptr(const layout::WorkspaceLayout& workspace, const int phase) {
+    return workspace.get_scaleout_channel_signaled_tail_ptr(0, 0) + 2 * kNumRanks + 3 + phase;
+}
+
+__device__ __forceinline__ int64_t afdep_global_timer_ns() {
+    int64_t now;
+    asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(now));
+    return now;
+}
+
 template <int kNumRanks, typename team_t, bool kPerCta = false>
 __device__ __forceinline__ void afdep_signal_receivers(const handle::NCCLGin& gin,
                                                        const layout::WorkspaceLayout& workspace,
@@ -69,6 +81,7 @@ __device__ __forceinline__ void afdep_wait_senders(const layout::WorkspaceLayout
     if (sm_idx != 0 or thread_idx != 0)
         return;
     const int64_t target = (++ *afdep_round_ptr<kNumRanks>(workspace, phase)) * kNumSenderCtas;
+    const int64_t wait_start_ns = afdep_global_timer_ns();
     for (int sender = first_sender; sender < first_sender + num_senders; ++ sender) {
         comm::timeout_while<kNumTimeoutCycles>([=](const bool& is_last_check) {
             const auto arrived = ptx::ld_acquire_sys(afdep_arrival_ptr<kNumRanks>(workspace, phase, sender));
@@ -80,6 +93,7 @@ __device__ __forceinline__ void afdep_wait_senders(const layout::WorkspaceLayout
             return false;
         });
     }
+    *afdep_wait_ns_ptr<kNumRanks>(workspace, phase) += afdep_global_timer_ns() - wait_start_ns;
 }
 
 template <int kNumRealExperts>

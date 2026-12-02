@@ -87,7 +87,7 @@ SHARED_KERNEL_SHA256 = {
         "0b573abeb0dc2bb8d4c65d9a3ce28f82537e129d3dc4cf5e3709dd4e9cbf85cf"
     ),
     "afdep_roles.cuh": (
-        "4f7ed0d81d7215753c99dfe1364e4ba6e707101cb5ede0d1b139e8b1923e937a"
+        "f8ebc95f1fef45d46569d5f0c806f30ddcfe9b58b7c5712d6e0a37e7b98eb7b7"
     ),
 }
 

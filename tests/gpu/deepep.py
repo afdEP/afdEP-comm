@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import time
 from dataclasses import asdict, dataclass, replace
 from datetime import timedelta
 
@@ -659,6 +660,7 @@ def lane_checks(buffers, cases, *, graph):
 
 
 def main() -> None:
+    started_ns = time.perf_counter_ns()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--payload", choices=("bf16", "fp8"), default="bf16")
     parser.add_argument("--capacity", type=int, default=8)
@@ -826,8 +828,14 @@ def main() -> None:
     if args.lanes > 1:
         for graph in (False, True):
             lane_checks(buffers, full_cases, graph=graph)
+    torch.cuda.synchronize()
+    waits, wait_ns = buffer.wait_times() if afdep else (0, 0)
+    # The kernel timer counts only inside waits, so it stays below the run time.
+    assert 0 <= wait_ns < time.perf_counter_ns() - started_ns, (waits, wait_ns)
+    assert waits > 0 or wait_ns == 0, (waits, wait_ns)
     summary = {
         "rank": buffer.rank,
+        "wait_times": {"waits": waits, "nanoseconds": wait_ns},
         "role": buffer.role,
         "config": asdict(config),
         "physical_domain": buffer.physical_domain,

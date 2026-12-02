@@ -884,6 +884,22 @@ class Buffer:
     def comm_stream(self) -> torch.cuda.Stream:
         return self.transport.comm_stream
 
+    def wait_times(self) -> tuple[int, int]:
+        """Return (waits, nanoseconds) this rank spent waiting for the other role.
+
+        An Attention rank waits in `source_collect` and an FFN rank in
+        `worker_receive`. Both values are cumulative since construction and are
+        measured inside the kernel. The read does not wait for work in flight.
+        Layouts without the directed exit (several NVLink domains) return zeros.
+        """
+        self.transport._check_live()
+        dispatch, combine, dispatch_ns, combine_ns = (
+            self.transport._runtime.get_afd_wait_times()
+        )
+        if self.role == "ffn":
+            return dispatch, dispatch_ns
+        return combine, combine_ns
+
     def source_dispatch(
         self,
         x: torch.Tensor,

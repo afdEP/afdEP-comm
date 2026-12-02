@@ -485,6 +485,16 @@ def test_role_source_returns_native_output_without_copy(runtime):
         buffer.source_dispatch(x, ids, Tensor((2, 16)), bucket=8)
 
 
+def test_wait_times_report_the_phase_this_role_waits_in(runtime):
+    # Native order: dispatch waits, combine waits, dispatch ns, combine ns.
+    runtime.native.get_afd_wait_times.return_value = [3, 5, 700, 900]
+    attention = deepep.DeepEPBuffer(group=runtime.group, config=config())
+    assert attention.wait_times() == (5, 900)
+    runtime.group.rank = lambda: 0
+    ffn = deepep.DeepEPBuffer(group=runtime.group, config=config())
+    assert ffn.wait_times() == (3, 700)
+
+
 def test_role_worker_dispatches_empty_and_preserves_receipt(runtime):
     runtime.group.rank = lambda: 0
     buffer = deepep.DeepEPBuffer(group=runtime.group, config=config(payload="fp8"))

@@ -26,6 +26,8 @@ class ElasticBuffer {
     bool destroyed = false;
 
     // Workspace
+    // afdEP directed exit words after the arrival counters: two rounds, done, two wait times.
+    static constexpr int kAfdWaitTimeWords = 5;
     // NOTES: for all workspace, we must keep them as zeros
     void *workspace;
     void *host_workspace, *mapped_host_workspace;
@@ -219,6 +221,17 @@ public:
     // afdEP count-first: (minimum bucket, arm), which must agree on every rank.
     std::tuple<int, std::string> get_afd_count_first_config() const {
         return {afd_cf_min_bucket, afd_cf_arm};
+    }
+
+    // afdEP directed exit (afdep_roles.cuh): (dispatch waits, combine waits, dispatch wait ns,
+    // combine wait ns) of this rank since construction. A snapshot: kernels in flight are not awaited.
+    std::vector<int64_t> get_afd_wait_times() const {
+        std::vector<int64_t> words(kAfdWaitTimeWords);
+        const auto first = workspace_layout_wo_expert->get_scaleout_channel_signaled_tail_ptr(0, 0) +
+            2 * workspace_layout_wo_expert->num_ranks;
+        CUDA_RUNTIME_CHECK(cudaMemcpy(words.data(), first, words.size() * sizeof(int64_t), cudaMemcpyDeviceToHost));
+        // The done word sits between the two round words and the two time words.
+        return {words[0], words[1], words[3], words[4]};
     }
 
     // afdEP sparse directional hybrid (afdep_suites.hpp): (stagger bound, sparse dispatch, sparse
@@ -1678,6 +1691,7 @@ static void register_apis(pybind11::module_& m) {
         .def("get_logical_domain_size", &ElasticBuffer::get_logical_domain_size)
         .def("get_afd_count_first_config", &ElasticBuffer::get_afd_count_first_config)
         .def("get_afd_sparse_hybrid_config", &ElasticBuffer::get_afd_sparse_hybrid_config)
+        .def("get_afd_wait_times", &ElasticBuffer::get_afd_wait_times)
         .def("barrier", &ElasticBuffer::barrier)
         .def("engram_write", &ElasticBuffer::engram_write)
         .def("engram_fetch", &ElasticBuffer::engram_fetch)
